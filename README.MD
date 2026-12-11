@@ -19,7 +19,8 @@ Empezó como un experimento por pura curiosidad técnica sobre el margen de subd
 
 La regla de oro del proyecto es simple: **cero *data leakage*** y **cero humo**. Si una señal promete mucho en el papel pero no le gana al ruido coloreado (IAAFT), se documenta y se descarta.
 
-![Vista Resumen Operativo](docs/assets/vista1_resumen.png)
+![Demo rápida del dashboard geo-monitor](docs/assets/demo_overview.gif)
+
 
 ---
 
@@ -36,10 +37,9 @@ La regla de oro del proyecto es simple: **cero *data leakage*** y **cero humo**.
   4. **Enciclopedia de Señales & Molchan:** qué mide cada señal, qué ruido se limpió, sus métricas reales y estado de la red GNSS.
   5. **Calendario & Semáforo Diario:** *heatmap* histórico, semáforo de las 30 señales por día y contexto espacial por franja.
 
-| Auditoría Pre-Sismo (Iquique 2014, $M_w\ 8.2$) | Validación Molchan + IAAFT |
-| :---: | :---: |
-| ![Auditoría Iquique 2014](docs/assets/vista3_auditoria_iquique.png) | ![Validación Molchan](docs/assets/vista4_molchan.png) |
-
+| Resumen Operativo | Auditoría Pre-Sismo (Iquique 2014, $M_w\ 8.2$) | Validación Molchan + IAAFT |
+| :---: | :---: | :---: |
+| ![Resumen Operativo](docs/assets/vista1_resumen.png) | ![Auditoría Iquique 2014](docs/assets/vista3_auditoria_iquique.png) | ![Validación Molchan](docs/assets/vista4_molchan.png) |
 ---
 
 ## Resultados reales (Índice Estricto v2 vs v1)
