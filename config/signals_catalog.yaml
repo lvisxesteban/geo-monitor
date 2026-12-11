@@ -1,0 +1,642 @@
+version: "2.0"
+description: "Catálogo enciclopédico de señales geofísicas y sísmicas del Norte Grande de Chile."
+
+signals:
+  # ==========================================================================
+  # BASE (FASE 3) — daily_features
+  # ==========================================================================
+  - signal_id: "geodetic_anomaly_score"
+    display_name: "Score de Anomalía Geodésica GNSS"
+    block: "Base"
+    domain: "geodesy"
+    table_name: "daily_features"
+    column_name: "geodetic_anomaly_score"
+    invert_polarity: false
+    units: "adimensional (score)"
+    role: "strict"
+    what_it_measures: "Índice compuesto de anomalía horizontal GNSS tras remover el Common Mode Error (CME) mediante PCA causal."
+    why_it_is_here: "Detecta desaceleraciones del acoplamiento intersísmico o retrocesos coherentes hacia el Oeste (posibles eventos de deslizamiento lento / SSE)."
+    cleaning_applied: "Exclusión de outliers horizontales (is_outlier), PCA causal en ventana móvil (<= t), Mann-Kendall modificado (Hamed & Rao) y winsorizing causal en el índice v2."
+    system_verdict: "Activa en Índice Estricto v2 (dominio Geodesia & Tensor 2D). Señal fundacional validada en Fase 4."
+    human_guide:
+      what_is_it: "Es un termómetro general del movimiento del suelo medido por antenas GPS de altísima precisión en el Norte Grande. Mide si la tierra se está moviendo en una dirección distinta a la habitual."
+      why_in_system: "Es una de las señales principales (Índice Estricto) porque resume en un solo número si varias estaciones GPS a la vez están haciendo algo raro, filtrando fallas de una antena aislada."
+      earthquake_link: "Normalmente, el choque de placas empuja el norte de Chile lentamente hacia la cordillera (Este). Si el suelo se frena o retrocede hacia el mar (Oeste), puede indicar que la falla empezó a resbalar lento, lo que a veces antecede a un sismo grande (aunque otras veces se libera sin temblor)."
+      normal_values: "Cerca de 0 (entre 0.0 y 0.5). Significa que el suelo sigue su empuje rutinario de todos los días."
+      alert_values: "Sobre 1.0 merece atención; sobre 1.5 indica un movimiento inusual y coordinado de la corteza."
+
+  - signal_id: "frac_vel_west_e"
+    display_name: "Fracción de Estaciones con Velocidad al Oeste"
+    block: "Base"
+    domain: "geodesy"
+    table_name: "daily_features"
+    column_name: "frac_vel_west_e"
+    invert_polarity: false
+    units: "fracción [0, 1]"
+    role: "context"
+    what_it_measures: "Proporción de estaciones GNSS activas que presentan velocidad anómala hacia el Oeste en los últimos 30 días."
+    why_it_is_here: "Mide coherencia espacial de un posible desacoplamiento del megathrust, descartando ruido instrumental aislado."
+    cleaning_applied: "Residuos limpios de CME sin interpolación futura; umbral de velocidad Oeste en ventana móvil causal de 30d."
+    system_verdict: "Señal de contexto diagnóstico para explicar la coherencia espacial detrás de geodetic_anomaly_score."
+    human_guide:
+      what_is_it: "Muestra qué porcentaje de las antenas GPS de la región (de 0% a 100%, expresado entre 0 y 1) se está moviendo hacia el mar (Oeste) en el último mes."
+      why_in_system: "Sirve para verificar si un movimiento raro es real o un error técnico: si solo 1 antena se mueve puede ser falla del equipo, pero si se mueven muchas a la vez, es algo que pasa en toda la región."
+      earthquake_link: "Cuando gran parte de la costa retrocede al mismo tiempo hacia el Oeste, sugiere que las placas tectónicas se están soltando lentamente en una zona amplia, un proceso que puede transferir presión a zonas trabadas."
+      normal_values: "Entre 0.00 y 0.20 (menos de 2 de cada 10 antenas)."
+      alert_values: "Sobre 0.50 (la mitad de las antenas retrocediendo juntas) es señal de atención; sobre 0.75–0.80 es un retroceso regional muy marcado."
+
+  - signal_id: "mk_z_e"
+    display_name: "Z-estadístico Mann-Kendall (Componente Este)"
+    block: "Base"
+    domain: "geodesy"
+    table_name: "daily_features"
+    column_name: "mk_z_e"
+    invert_polarity: false
+    units: "z-score"
+    role: "context"
+    what_it_measures: "Tendencia monotónica en la componente Este limpia de CME corregida por autocorrelación serial."
+    why_it_is_here: "Cuantifica cambios sostenidos de tendencia geodésica sin disparar falsos positivos por ruido coloreado."
+    cleaning_applied: "Corrección de varianza efectiva de Hamed & Rao en ventana causal de 30 días."
+    system_verdict: "Contexto geodésico auxiliar; su información principal ya está integrada en geodetic_anomaly_score."
+    human_guide:
+      what_is_it: "Mide qué tan constante y sostenido es el movimiento del suelo en dirección Este–Oeste durante los últimos 30 días, ignorando saltos pasajeros de un solo día."
+      why_in_system: "Actúa como apoyo diagnóstico para confirmar que el desplazamiento hacia el mar es una tendencia real de semanas y no simple ruido diario."
+      earthquake_link: "Una tendencia persistente hacia el Oeste (valores negativos) refleja un desbloqueo lento y continuo de la falla, más relevante que un movimiento brusco aislado."
+      normal_values: "Entre -1.5 y +1.5 (alrededor de 0, sin tendencia extraña)."
+      alert_values: "Valores negativos fuertes, por debajo de -2.0 (ojo: en esta señal el retroceso hacia el mar se ve como número negativo)."
+
+  - signal_id: "eq_rate_zscore_15d"
+    display_name: "Tasa Sísmica USGS 15d (Z-score)"
+    block: "Base"
+    domain: "context"
+    table_name: "daily_features"
+    column_name: "eq_rate_zscore_15d"
+    invert_polarity: false
+    units: "z-score"
+    role: "context"
+    what_it_measures: "Z-score causal de la tasa de eventos USGS (Mc >= 3.8) en los últimos 15 días."
+    why_it_is_here: "Línea base histórica de aceleración sísmica regional (Fase 3)."
+    cleaning_applied: "Filtro de completitud Mc = 3.8 y estandarización expansiva causal (<= t-1)."
+    system_verdict: "Contexto de referencia; superada en resolución y desempeño por el catálogo local somero (Bloque D)."
+    human_guide:
+      what_is_it: "Cuenta cuántos sismos medianos (magnitud 3.8 o más, registrados por el servicio de EE.UU.) ocurrieron en los últimos 15 días y lo compara con el promedio histórico."
+      why_in_system: "Es la referencia básica de actividad sísmica. Hoy se usa solo como contexto porque el catálogo local chileno (Bloque D) detecta muchos más temblores pequeños."
+      earthquake_link: "Un aumento brusco en la cantidad de temblores en dos semanas puede ser un enjambre sísmico que, en ocasiones, precede a un evento mayor."
+      normal_values: "Entre -1.0 y +1.0 (0 significa cantidad de temblores totalmente normal)."
+      alert_values: "Sobre +1.5 indica más sismos de lo habitual; sobre +2.0 muestra una aceleración o enjambre claro."
+
+  - signal_id: "eq_log10_benioff_15d"
+    display_name: "Energía de Benioff USGS 15d (log10)"
+    block: "Base"
+    domain: "context"
+    table_name: "daily_features"
+    column_name: "eq_log10_benioff_15d"
+    invert_polarity: false
+    units: "log10(J^0.5)"
+    role: "context"
+    what_it_measures: "Logaritmo de la liberación acumulada de deformación sísmica (raíz de energía) en 15 días sobre catálogo USGS."
+    why_it_is_here: "Captura aceleración en liberación de energía previa a rupturas mayores."
+    cleaning_applied: "Filtro Mc = 3.8 en ventana causal de 15 días."
+    system_verdict: "Contexto base; reemplazada en el Índice Estricto v2 por la versión somera local de 30d (Bloque D)."
+    human_guide:
+      what_is_it: "En vez de contar cuántos sismos hubo, mide cuánta energía total liberaron en los últimos 15 días (en una escala comprimida donde subir 1 punto equivale a 10 veces más energía)."
+      why_in_system: "Complementa el conteo simple porque no es lo mismo tener diez sismos grado 3.8 que dos sismos grado 5.5. Queda como referencia histórica."
+      earthquake_link: "Cuando la energía liberada empieza a escalar rápidamente, muestra que la falla no solo está vibrando más seguido, sino rompiendo con más fuerza."
+      normal_values: "Entre 5.5 y 6.5 en quincenas normales."
+      alert_values: "Sobre 7.0 indica liberación acelerada de energía; sobre 7.5–8.0 suele reflejar sismos fuertes ya en curso."
+
+  # ==========================================================================
+  # BLOQUE A — GEODESIA AVANZADA (sig_geodesy_strain)
+  # ==========================================================================
+  - signal_id: "strain_shear_zscore"
+    display_name: "Tasa de Cizalle Máximo 2D (Z-score)"
+    block: "Bloque A"
+    domain: "geodesy"
+    table_name: "sig_geodesy_strain"
+    column_name: "strain_shear_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "strict"
+    what_it_measures: "Z-score causal de la mediana regional de la tasa de deformación de cizalle máximo sobre triángulos GNSS de Delaunay."
+    why_it_is_here: "El cizalle cortical anómalo refleja acumulación o redistribución de esfuerzo cortante sobre la interfaz de subducción."
+    cleaning_applied: "Triangulación Delaunay filtrando slivers (ángulo mínimo, área y arista máxima), exclusión de outliers, z-score <= t-1 y winsorizing causal [-4, +6] para controlar colas post-sísmicas."
+    system_verdict: "Activa en Índice Estricto v2 (dominio Geodesia & Tensor 2D). Señal geodésica más robusta del Bloque A."
+    human_guide:
+      what_is_it: "Imagina una malla de triángulos dibujada entre las antenas GPS del norte. Esta señal mide cuánto se están 'torciendo' o deformando de costado esos triángulos comparado con un día normal."
+      why_in_system: "Es la señal GPS más fuerte del sistema (parte del Índice Estricto) porque demostró estadísticamente activarse por encima del azar antes de sismos costeros importantes."
+      earthquake_link: "Los terremotos ocurren por esfuerzo de corte (roce lateral y empuje entre placas). Cuando el suelo se tuerce más rápido de lo habitual, indica que la tensión se está redistribuyendo en la falla."
+      normal_values: "Entre -1.0 y +1.0 (deformación rutinaria de todos los días)."
+      alert_values: "Sobre +1.5 es señal de atención; sobre +2.0 es una deformación muy anómala. (Ojo: valores extremos sobre +5 suelen ser la sacudida y acomodo posterior a un sismo que ya ocurrió)."
+
+  - signal_id: "strain_i2_zscore"
+    display_name: "Segundo Invariante de Deformación I2 (Z-score)"
+    block: "Bloque A"
+    domain: "geodesy"
+    table_name: "sig_geodesy_strain"
+    column_name: "strain_i2_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "strict"
+    what_it_measures: "Z-score causal del segundo invariante del tensor de tasa de deformación 2D (energía total de deformación horizontal)."
+    why_it_is_here: "Integra deformación extensional/compresional y de cizalle de forma invariante ante rotaciones del sistema de coordenadas."
+    cleaning_applied: "Misma malla Delaunay filtrada, estandarización causal <= t-1 y winsorizing causal en el motor compuesto."
+    system_verdict: "Activa en Índice Estricto v2 (dominio Geodesia & Tensor 2D). Complementa al cizalle puro."
+    human_guide:
+      what_is_it: "Es la 'deformación total' del terreno medida con la misma malla de triángulos GPS: suma tanto si el suelo se estira, se aplasta o se tuerce, sin importar hacia qué punto cardinal."
+      why_in_system: "Forma parte del Índice Estricto junto al cizalle para no perder ningún tipo de deformación horizontal del terreno."
+      earthquake_link: "Mide la energía total de deformación que está absorbiendo o liberando la corteza terrestre. Picos sostenidos muestran que la placa está cambiando de ritmo de forma inusual."
+      normal_values: "Entre -1.0 y +1.0."
+      alert_values: "Sobre +1.5 indica deformación elevada; sobre +2.0 indica una anomalía fuerte en el terreno."
+
+  # ==========================================================================
+  # BLOQUE B — SISMICIDAD ESTADÍSTICA AVANZADA (sig_seismic_stats)
+  # ==========================================================================
+  - signal_id: "nn_cluster_ratio_30d"
+    display_name: "Fracción de Sismicidad Agrupada NN (30d)"
+    block: "Bloque B"
+    domain: "nonlinear"
+    table_name: "sig_seismic_stats"
+    column_name: "nn_cluster_ratio_30d"
+    invert_polarity: false
+    units: "fracción [0, 1]"
+    role: "strict"
+    what_it_measures: "Proporción de eventos clasificados como cascada/agrupados (log10(eta) <= umbral) en los últimos 30 días mediante descomposición Nearest-Neighbor de Zaliapin & Ben-Zion."
+    why_it_is_here: "Un aumento en el agrupamiento espacio-temporal indica intensificación de interacciones entre sismos (enjambres / precursores en cascada)."
+    cleaning_applied: "Filtro Mc = 3.8, búsqueda de ancestro estrictamente pasado (t_i < t_j) y mínimo de eventos activos por ventana."
+    system_verdict: "Activa en Índice Estricto v2 (dominio Dinámica No Lineal). Validada estadísticamente contra ruido coloreado IAAFT."
+    human_guide:
+      what_is_it: "Mide qué porcentaje de los sismos del último mes (de 0 a 1) están ocurriendo 'en patota' o en cadena —uno pegado al otro en lugar y tiempo— en vez de ser temblores sueltos e independientes."
+      why_in_system: "Está activa en el Índice Estricto porque distingue muy bien entre la actividad sísmica normal de Chile y un enjambre donde los temblores empiezan a dispararse entre sí."
+      earthquake_link: "Antes de varios terremotos grandes, los sismos dejan de aparecer al azar y comienzan a agruparse en cascadas rápidas sobre la falla que está por ceder."
+      normal_values: "Entre 0.00 y 0.30 (la mayoría de los sismos son eventos independientes)."
+      alert_values: "Sobre 0.50 (más de la mitad ocurriendo en cadena) es señal de atención; sobre 0.70 indica un enjambre o secuencia muy agrupada."
+
+  - signal_id: "neg_fractal_dc_zscore_90d"
+    display_name: "Caída de Dimensión Fractal Espacial -Dc (90d)"
+    block: "Bloque B"
+    domain: "nonlinear"
+    table_name: "sig_seismic_stats"
+    column_name: "fractal_dc_zscore_90d"
+    invert_polarity: true
+    units: "z-score (invertido)"
+    role: "strict"
+    what_it_measures: "Z-score invertido de la dimensión de correlación espacial de Grassberger-Procaccia (Dc) de hipocentros en 90 días."
+    why_it_is_here: "Un descenso de Dc (valor positivo tras invertir polaridad) refleja localización espacial de la fractura sobre una aspereza antes de una ruptura mayor."
+    cleaning_applied: "Ventana causal de 90 días con mínimo N >= 30 eventos, rango de radios 10-150 km y estandarización causal <= t-1."
+    system_verdict: "Activa en Índice Estricto v2 (dominio Dinámica No Lineal) con polaridad invertida."
+    human_guide:
+      what_is_it: "Mide si los sismos de los últimos 3 meses están repartidos por todo el mapa o si empezaron a 'apuntarle' y concentrarse en un solo sector estrecho. Mientras más alto el número, más concentrados están."
+      why_in_system: "Es una señal validada del Índice Estricto que aportó información estadística real en 20 años de historia para sismos grandes."
+      earthquake_link: "En días tranquilos, los temblores saltan por toda la región. Cuando una zona específica de la falla está a punto de romperse, la actividad suele encerrarse alrededor de ese punto trabado."
+      normal_values: "Entre -1.0 y +1.0 (distribución geográfica normal)."
+      alert_values: "Sobre +1.5 muestra concentración espacial inusual; sobre +2.0 indica un foco sísmico muy localizado."
+
+  - signal_id: "nn_log10_eta_med_30d"
+    display_name: "Mediana log10(eta) Nearest-Neighbor (30d)"
+    block: "Bloque B"
+    domain: "nonlinear"
+    table_name: "sig_seismic_stats"
+    column_name: "nn_log10_eta_med_30d"
+    invert_polarity: false
+    units: "log10(eta)"
+    role: "context"
+    what_it_measures: "Mediana de la distancia reescalada espacio-tiempo-magnitud entre cada evento y su ancestro más cercano en 30 días."
+    why_it_is_here: "Permite inspeccionar la transición continua entre régimen de fondo independiente y régimen de cascada."
+    cleaning_applied: "Ancestro estrictamente causal (t_i < t_j) sobre catálogo USGS con Mc = 3.8."
+    system_verdict: "Señal de contexto diagnóstico; su señal principal ya la captura nn_cluster_ratio_30d."
+    human_guide:
+      what_is_it: "Mide qué tan 'cerca' (en kilómetros y días a la vez) ocurre cada sismo respecto al temblor inmediatamente anterior. Mientras más negativo el número, más pegados están unos de otros."
+      why_in_system: "Es la materia prima que usa el sistema para calcular los enjambres (nn_cluster_ratio_30d). Se muestra como contexto para ver el cambio de forma gradual."
+      earthquake_link: "Cuando la distancia entre sismos consecutivos se achica drásticamente, significa que un temblor está gatillando al siguiente en cadena."
+      normal_values: "Valores menos negativos (alrededor de -3.5 a -4.5, sismos separados entre sí)."
+      alert_values: "Caídas marcadas hacia valores más negativos (bajo -5.0 o -5.5), que reflejan una secuencia en cascada."
+
+  - signal_id: "fractal_dc_90d"
+    display_name: "Dimensión Fractal Espacial Dc Bruta (90d)"
+    block: "Bloque B"
+    domain: "nonlinear"
+    table_name: "sig_seismic_stats"
+    column_name: "fractal_dc_90d"
+    invert_polarity: false
+    units: "dimensión fractal"
+    role: "context"
+    what_it_measures: "Valor físico directo de la dimensión de correlación espacial Dc en ventana móvil de 90 días."
+    why_it_is_here: "Permite interpretar físicamente el grado de agrupamiento geométrico (Dc ~ 1 lineal, Dc ~ 2 planar)."
+    cleaning_applied: "Ventana causal de 90 días, mínimo 30 eventos, ajuste log-log en 10-150 km."
+    system_verdict: "Contexto físico para interpretar neg_fractal_dc_zscore_90d."
+    human_guide:
+      what_is_it: "Es el número real detrás de la concentración espacial de sismos: un valor cerca de 2 significa que los temblores cubren un área amplia; un valor cerca de 1 significa que están casi en una línea o un solo punto."
+      why_in_system: "Sirve para leer en unidades físicas reales qué tan dispersos o apretados están los epicentros en los últimos 90 días."
+      earthquake_link: "Una caída sostenida de este valor hacia 1.2 o menos sugiere que la fractura se está organizando sobre una zona específica de la falla."
+      normal_values: "Entre 1.5 y 2.1 (el valor típico histórico del Norte Grande es ~1.6)."
+      alert_values: "Caídas por debajo de 1.3 (especialmente cerca de 1.0–1.2)."
+
+  - signal_id: "quiesc_bg_z_30d"
+    display_name: "Quietud Sísmica de Fondo (Z-value 30d)"
+    block: "Bloque B"
+    domain: "nonlinear"
+    table_name: "sig_seismic_stats"
+    column_name: "quiesc_bg_z_30d"
+    invert_polarity: false
+    units: "Z-value (LTA/STA)"
+    role: "context"
+    what_it_measures: "Contraste LTA/STA entre la tasa reciente (30d) y el historial previo (365-730d) de sismicidad de fondo declustered por NN."
+    why_it_is_here: "Busca episodios de quietud sísmica (Mogi donut / bloqueo de aspereza) previos a grandes terremotos."
+    cleaning_applied: "Descomposición NN causal para remover réplicas antes de calcular LTA/STA."
+    system_verdict: "Contexto diagnóstico; no ingresó al Índice Estricto por menor estabilidad frente a nn_cluster_ratio_30d."
+    human_guide:
+      what_is_it: "Busca justo lo contrario a un enjambre: mide si la región se quedó inusualmente 'callada' (con menos temblores de lo normal) en los últimos 30 días comparado con el último año o dos."
+      why_in_system: "Se incluyó como contexto para probar la teoría del 'silencio antes de la tormenta', aunque en los datos históricos no resultó tan estable como medir enjambres."
+      earthquake_link: "Algunos científicos proponen que una falla completamente trabada deja de producir temblores pequeños antes de romperse de golpe."
+      normal_values: "Entre -1.5 y +1.5 (ritmo sísmico habitual)."
+      alert_values: "Sobre +2.0 indica un silencio sísmico inusual (solo referencia diagnóstica, no dispara alerta por sí sola)."
+
+  - signal_id: "quiesc_shallow_z_30d"
+    display_name: "Quietud Sísmica Somera Total (Z-value 30d)"
+    block: "Bloque B"
+    domain: "context"
+    table_name: "sig_seismic_stats"
+    column_name: "quiesc_shallow_z_30d"
+    invert_polarity: false
+    units: "Z-value (LTA/STA)"
+    role: "discarded"
+    what_it_measures: "Contraste LTA/STA de tasa sísmica somera (<= 60 km) sin remoción previa de cascadas."
+    why_it_is_here: "Evaluada como control frente a la versión de fondo declustered (quiesc_bg_z_30d)."
+    cleaning_applied: "Filtro de profundidad <= 60 km y completitud Mc = 3.8."
+    system_verdict: "Descartada: altamente contaminada por secuencias de réplicas que distorsionan la línea base LTA."
+    human_guide:
+      what_is_it: "Intenta medir silencio sísmico cerca de la superficie (menos de 60 km de profundidad), pero sin limpiar primero las réplicas de sismos anteriores."
+      why_in_system: "Se mantiene visible solo por transparencia, para mostrar por qué fue descartada del índice principal."
+      earthquake_link: "En el Norte Grande, antes de sismos grandes no hay silencio superficial en el último mes, sino todo lo contrario (muchos temblores previos), por lo que esta métrica se confunde."
+      normal_values: "Entre -1.5 y +1.5."
+      alert_values: "Descartada (no usar para alertas). Cuando hay enjambres fuertes se desploma a valores muy negativos (bajo -2.0), fenómeno que ya miden mejor otras señales."
+
+  # ==========================================================================
+  # BLOQUE C — FORZAMIENTOS EXTERNOS (sig_external_forcing)
+  # ==========================================================================
+  - signal_id: "tide_cfs_range_zscore"
+    display_name: "Amplitud Diaria Coulomb Mareal (Z-score)"
+    block: "Bloque C"
+    domain: "exploratory"
+    table_name: "sig_external_forcing"
+    column_name: "tide_cfs_range_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "exploratory"
+    what_it_measures: "Z-score causal de la amplitud pico-a-pico diaria del esfuerzo de Coulomb (Delta CFS) inducido por mareas terrestres sólidas sobre el plano del megathrust."
+    why_it_is_here: "Evalúa si picos de carga cíclica quincenal (mareas vivas) actúan como gatillante mecánico en fallas críticamente cargadas."
+    cleaning_applied: "Efemérides analíticas luni-solares, proyección Love-Shida sobre strike=355°, dip=20°, rake=100°, z-score <= t-1."
+    system_verdict: "Exploratoria: forzamiento externo de baja amplitud (~kPa); útil solo como modulador de contexto cuando hay coherencia tectónica."
+    human_guide:
+      what_is_it: "Así como la Luna y el Sol mueven el mar, también estiran y aprietan levemente la roca sólida de la Tierra. Esta señal mide si hoy el 'tirón' gravitacional sobre la falla del norte es más fuerte de lo normal."
+      why_in_system: "Es una señal exploratoria (de laboratorio). Por sí sola no avisa terremotos, pero sirve para ver si un día de marea muy fuerte coincide con tensión real en el suelo."
+      earthquake_link: "La fuerza de la Luna es diminuta y jamás crea un terremoto sola, pero estudios sugieren que si una falla ya está al límite de romperse, una marea fuerte puede ser la 'gota que rebalsa el vaso'."
+      normal_values: "Entre -1.0 y +1.0 (sube y baja naturalmente cada ~14 días con la Luna llena y nueva)."
+      alert_values: "No genera alertas por sí sola. Valores sobre +1.5 o +2.0 solo indican mareas vivas especialmente intensas."
+
+  - signal_id: "tide_cfs_max_kpa"
+    display_name: "Máximo Esfuerzo Coulomb Mareal Diario"
+    block: "Bloque C"
+    domain: "context"
+    table_name: "sig_external_forcing"
+    column_name: "tide_cfs_max_kpa"
+    invert_polarity: false
+    units: "kPa"
+    role: "context"
+    what_it_measures: "Máximo esfuerzo de Coulomb positivo diario proyectado sobre la interfaz de subducción del Norte Grande."
+    why_it_is_here: "Referencia física en kPa del forzamiento gravitacional diario."
+    cleaning_applied: "Cálculo horario vectorizado 100% determinista."
+    system_verdict: "Contexto físico puro para inspección visual."
+    human_guide:
+      what_is_it: "Muestra en unidades físicas de presión (kilopascales) cuánta fuerza máxima ejerce hoy la gravedad de la Luna y el Sol sobre la falla costera."
+      why_in_system: "Sirve como referencia visual para entender qué tan pequeña es la fuerza mareal en términos reales."
+      earthquake_link: "Solo actúa como un empujón mínimo externo; incluso en sus picos máximos, equivale a una fracción ínfima de la presión que acumulan las placas tectónicas."
+      normal_values: "Entre 0.2 y 0.8 kPa en días comunes."
+      alert_values: "No genera alertas. Picos sobre 1.0 kPa corresponden a mareas vivas fuertes (por ejemplo, cuando la Luna pasa más cerca de la Tierra)."
+
+  - signal_id: "eop_lod_diff_30d_zscore"
+    display_name: "Variación Longitud del Día LOD 30d (Z-score)"
+    block: "Bloque C"
+    domain: "exploratory"
+    table_name: "sig_external_forcing"
+    column_name: "eop_lod_diff_30d_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "exploratory"
+    what_it_measures: "Z-score causal del cambio en 30 días de la duración del día terrestre (Length of Day, IERS EOP)."
+    why_it_is_here: "Prueba hipótesis de modulación global por desaceleración/aceleración rotacional terrestre."
+    cleaning_applied: "Serie oficial IERS finals2000A, diferenciación causal 30d y z-score <= t-1."
+    system_verdict: "Exploratoria: sin poder predictivo autónomo en Molchan; retenida solo en el Índice Exploratorio."
+    human_guide:
+      what_is_it: "La Tierra no gira siempre exactamente a la misma velocidad: el día se alarga o acorta en milésimas de segundo. Esta señal mide si esa velocidad cambió más rápido de lo habitual en el último mes."
+      why_in_system: "Vive en el panel exploratorio para poner a prueba teorías científicas sobre si los frenazos mínimos del planeta influyen en la sismicidad."
+      earthquake_link: "En teoría, cambios en la rotación generan tensiones minúsculas en la corteza global, pero en 20 años de datos del Norte Grande no demostró anticipar terremotos."
+      normal_values: "Entre -1.5 y +1.5."
+      alert_values: "No genera alertas por sí sola. Valores sobre +2.0 o bajo -2.0 solo indican un cambio rotacional inusual a escala planetaria."
+
+  - signal_id: "atmo_drop_7d_zscore"
+    display_name: "Caída Barométrica 7d ERA5 (Z-score)"
+    block: "Bloque C"
+    domain: "exploratory"
+    table_name: "sig_external_forcing"
+    column_name: "atmo_drop_7d_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "exploratory"
+    what_it_measures: "Z-score causal de descensos rápidos de presión atmosférica superficial en 7 días sobre el Norte Grande."
+    why_it_is_here: "Una descarga barométrica reduce el esfuerzo normal sobre fallas inversas/megathrust, facilitando teóricamente el deslizamiento."
+    cleaning_applied: "Reanálisis ERA5 (Open-Meteo), diferenciación causal 7d y z-score <= t-1."
+    system_verdict: "Exploratoria: señal de descarga cortical menor incluida únicamente en el Índice Exploratorio."
+    human_guide:
+      what_is_it: "Mide si el peso del aire sobre el Norte Grande (la presión atmosférica del clima) bajó más rápido de lo normal en la última semana."
+      why_in_system: "Está en el bloque exploratorio para evaluar si el 'alivio de peso' del aire sobre el suelo tiene algún efecto medible en la región."
+      earthquake_link: "En teoría, cuando baja la presión del aire se quita un poco de peso de encima de la falla (como aflojar levemente una prensa), pero el efecto es muy pequeño y no sirve como predictor."
+      normal_values: "Entre -1.5 y +1.5 (variaciones climáticas normales)."
+      alert_values: "No genera alertas por sí sola. Valores sobre +2.0 solo reflejan un frente de baja presión atmosférica."
+
+  # ==========================================================================
+  # BLOQUE D — CATÁLOGO LOCAL Y B-VALUE CONTINUO (sig_local_catalog)
+  # ==========================================================================
+  - signal_id: "loc_shallow_rate_zscore_30d"
+    display_name: "Tasa Micro-sísmica Local Somera 30d (Z-score)"
+    block: "Bloque D"
+    domain: "local_seis"
+    table_name: "sig_local_catalog"
+    column_name: "loc_shallow_rate_zscore_30d"
+    invert_polarity: false
+    units: "z-score"
+    role: "strict"
+    what_it_measures: "Z-score causal de la tasa de eventos locales someros (<= 60 km, M >= Mc) en ventana móvil de 30 días usando catálogo ISC/CSN/IPOC."
+    why_it_is_here: "Captura con alta resolución (~8x más eventos que USGS) la activación de enjambres y precursores someros en la interfaz."
+    cleaning_applied: "Deduplicación ISC+USGS, filtro de 299 tronaduras mineras diurnas superficiales, completitud MAXC+0.2 y z-score <= t-1."
+    system_verdict: "Activa en Índice Estricto v2 (dominio Micro-sismicidad Local Somera). Una de las señales con mayor ganancia."
+    human_guide:
+      what_is_it: "Cuenta cuántos temblores pequeños y medianos (magnitud 3.0 o más) han ocurrido cerca de la superficie (menos de 60 km) en el último mes, usando redes chilenas y ya limpios de tronaduras mineras."
+      why_in_system: "Es una de las estrellas del Índice Estricto: al ver 8 veces más temblores que el catálogo de EE.UU., detecta con mucha mayor nitidez cuando la zona costera se despierta."
+      earthquake_link: "La zona donde nacen los grandes terremotos costeros está justamente a menos de 60 km de profundidad. Un salto sostenido aquí muestra que esa zona está crujiendo mucho más de lo habitual."
+      normal_values: "Entre -0.5 y +1.0 (alrededor de 0, equivalente a unos 15 sismos someros al mes)."
+      alert_values: "Sobre +1.2 a +1.5 ya entra en el 5% de meses más activos de la historia; sobre +2.0 indica un enjambre superficial claro."
+
+  - signal_id: "loc_shallow_log10_benioff_30d"
+    display_name: "Energía de Benioff Local Somera 30d (log10)"
+    block: "Bloque D"
+    domain: "local_seis"
+    table_name: "sig_local_catalog"
+    column_name: "loc_shallow_log10_benioff_30d"
+    invert_polarity: false
+    units: "log10(J^0.5)"
+    role: "strict"
+    what_it_measures: "Logaritmo de la energía de Benioff acumulada en 30 días por sismicidad local somera (<= 60 km)."
+    why_it_is_here: "Pondera no solo cuántos microsismos ocurren, sino si su magnitud promedio y liberación de energía están escalando."
+    cleaning_applied: "Catálogo local limpio de tronaduras, filtro profundidad <= 60 km y M >= Mc."
+    system_verdict: "Activa en Índice Estricto v2 (dominio Micro-sismicidad Local Somera)."
+    human_guide:
+      what_is_it: "Mide cuánta energía sísmica total han liberado los temblores superficiales (menos de 60 km) en el último mes usando el catálogo local chileno."
+      why_in_system: "Actúa junto al conteo en el Índice Estricto para avisar si los temblores del mes no solo son más frecuentes, sino también cada vez más fuertes."
+      earthquake_link: "Cuando la energía acumulada en la zona costera sube de forma sostenida, significa que la falla está liberando esfuerzo de manera acelerada, un patrón visto antes de rupturas importantes."
+      normal_values: "Entre 5.7 y 6.8 (el nivel típico histórico es ~6.4)."
+      alert_values: "Sobre 7.2 supera al 95% de los días históricos (atención); sobre 7.5–8.0 es una liberación energética muy alta."
+
+  - signal_id: "loc_shallow_rate_zscore_15d"
+    display_name: "Tasa Micro-sísmica Local Somera 15d (Z-score)"
+    block: "Bloque D"
+    domain: "local_seis"
+    table_name: "sig_local_catalog"
+    column_name: "loc_shallow_rate_zscore_15d"
+    invert_polarity: false
+    units: "z-score"
+    role: "context"
+    what_it_measures: "Z-score causal de la tasa micro-sísmica local somera en ventana corta de 15 días."
+    why_it_is_here: "Detecta aceleraciones súbitas de corto plazo (ej. foreshocks inmediatos)."
+    cleaning_applied: "Mismo catálogo local filtrado de tronaduras y estandarización causal <= t-1."
+    system_verdict: "Contexto de alta frecuencia; altamente colineal con la versión de 30d usada en el Índice Estricto."
+    human_guide:
+      what_is_it: "Es igual que la tasa mensual de microsismos superficiales, pero mirando solo los últimos 15 días para reaccionar más rápido."
+      why_in_system: "Se usa como lupa de corto plazo (contexto) porque entrega información casi idéntica a la de 30 días, pero avisa antes si un enjambre parte de golpe."
+      earthquake_link: "Detecta aceleraciones repentinas de temblores costeros en pocos días, típicas de enjambres activos o secuencias previas."
+      normal_values: "Entre -0.5 y +1.0 (alrededor de 7 temblores someros en dos semanas)."
+      alert_values: "Sobre +1.2 a +1.5 indica repunte rápido; sobre +2.0 muestra una activación intensa en las últimas dos semanas."
+
+  - signal_id: "bval_low_zscore_60d"
+    display_name: "Caída Anómala de b-value Local 60d (Z-score)"
+    block: "Bloque D"
+    domain: "exploratory"
+    table_name: "sig_local_catalog"
+    column_name: "bval_low_zscore_60d"
+    invert_polarity: false
+    units: "z-score (invertido)"
+    role: "exploratory"
+    what_it_measures: "Z-score causal invertido del b-value de Gutenberg-Richter (Aki-Utsu MLE) en ventana de 60 días; valores positivos indican caída de b."
+    why_it_is_here: "Un descenso sostenido del b-value está asociado físicamente a un incremento del esfuerzo diferencial en la corteza."
+    cleaning_applied: "Filtro de tronaduras, corrección por discretización dM=0.1, mínimo N >= 40 eventos y z-score causal <= t-1."
+    system_verdict: "Exploratoria: redujo nulos de ~98% a 17%, pero aporta más como indicador de contexto que como disparador autónomo."
+    human_guide:
+      what_is_it: "En la naturaleza siempre hay muchísimos temblores chicos y muy pocos medianos. Esta señal sube cuando esa proporción cambia y empiezan a salir proporcionalmente más sismos medianos que chicos en los últimos 2 meses."
+      why_in_system: "Se mantiene como señal exploratoria de contexto: es muy famosa en sismología, pero por sí sola es sensible a cambios en las estaciones."
+      earthquake_link: "Cuando la roca está sometida a mucha presión, le resulta más fácil generar rupturas medianas que solo microtemblores; por eso una subida aquí se asocia a mayor estrés en la corteza."
+      normal_values: "Entre -2.0 y 0.0 (su mediana histórica ronda -1.0)."
+      alert_values: "No dispara alertas sola. Valores positivos sobre +0.8 a +1.0 entran en el 5% más alto de la historia y sugieren mayor tensión."
+
+  - signal_id: "bval_n100"
+    display_name: "b-value Continuo (Últimos 100 Eventos)"
+    block: "Bloque D"
+    domain: "context"
+    table_name: "sig_local_catalog"
+    column_name: "bval_n100"
+    invert_polarity: false
+    units: "b-value"
+    role: "context"
+    what_it_measures: "Estimador MLE de Aki-Utsu del b-value sobre los últimos 100 eventos locales con M >= Mc (varianza estadística constante)."
+    why_it_is_here: "Estándar sismológico para inspeccionar el nivel absoluto de b (típicamente ~0.7-1.0) con solo 1.92% de nulos."
+    cleaning_applied: "Catálogo local sin tronaduras y ventana causal estricta (<= t)."
+    system_verdict: "Contexto físico de alta cobertura para diagnóstico en gráficos."
+    human_guide:
+      what_is_it: "Toma los últimos 100 temblores registrados y calcula el equilibrio entre chicos y grandes. Un valor cerca de 1.0 es el equilibrio normal; un valor bajo significa demasiados sismos medianos/grandes en proporción."
+      why_in_system: "Es el estándar clásico de los sismólogos para leer el nivel de tensión de la roca casi sin días en blanco."
+      earthquake_link: "Caídas prolongadas de este número (por ejemplo, de 0.9 a 0.5 durante un enjambre) suelen indicar que la zona de falla está bajo altísima presión."
+      normal_values: "Entre 0.75 y 1.10."
+      alert_values: "Caídas sostenidas por debajo de 0.65 (y especialmente bajo 0.55–0.60) son señal de alto estrés en la roca."
+
+  - signal_id: "bval_60d"
+    display_name: "b-value Local Ventana 60d"
+    block: "Bloque D"
+    domain: "context"
+    table_name: "sig_local_catalog"
+    column_name: "bval_60d"
+    invert_polarity: false
+    units: "b-value"
+    role: "context"
+    what_it_measures: "Valor absoluto del b-value estimado en ventana móvil causal de 60 días."
+    why_it_is_here: "Permite leer directamente la magnitud física detrás de bval_low_zscore_60d."
+    cleaning_applied: "Mínimo 40 eventos con M >= Mc y corrección dM = 0.1."
+    system_verdict: "Contexto físico complementario."
+    human_guide:
+      what_is_it: "Mide el mismo equilibrio entre temblores chicos y medianos que bval_n100, pero calculado sobre los últimos 60 días exactos."
+      why_in_system: "Sirve de apoyo para ver el número real detrás de la señal exploratoria bval_low_zscore_60d."
+      earthquake_link: "Al igual que el b-value de 100 eventos, un descenso fuerte y sostenido apunta a una mayor acumulación de esfuerzo en la falla."
+      normal_values: "Entre 0.75 y 1.05 (mediana histórica ~0.81)."
+      alert_values: "Caídas sostenidas por debajo de 0.65 (especialmente hacia 0.50–0.60)."
+
+  - signal_id: "loc_slab_rate_zscore_30d"
+    display_name: "Tasa Micro-sísmica Intermedia / Slab 30d (Z-score)"
+    block: "Bloque D"
+    domain: "context"
+    table_name: "sig_local_catalog"
+    column_name: "loc_slab_rate_zscore_30d"
+    invert_polarity: false
+    units: "z-score"
+    role: "discarded"
+    what_it_measures: "Z-score causal de la tasa sísmica local en profundidad intermedia (70-150 km, intraplaca / slab)."
+    why_it_is_here: "Evaluada para verificar si la actividad profunda de slab pull antecede a rupturas someras del megathrust."
+    cleaning_applied: "Filtro de profundidad 70-150 km, M >= Mc y z-score causal <= t-1."
+    system_verdict: "Descartada: sin habilidad predictiva sobre eventos objetivo someros (<= 60 km) en Molchan + IAAFT."
+    human_guide:
+      what_is_it: "Cuenta cuántos temblores ocurren a gran profundidad (entre 70 y 150 km, bajo la pampa y la cordillera) en el último mes."
+      why_in_system: "Se probó para ver si los sismos profundos avisaban de terremotos en la costa, pero los datos demostraron que no tienen relación directa; se muestra solo como control descartado."
+      earthquake_link: "Ocurren dentro de la placa que ya se hundió muy profundo, en otro piso tectónico distinto al de los terremotos costeros superficiales."
+      normal_values: "Entre -1.0 y +1.0."
+      alert_values: "Descartada (no usar para alertas costeras). Aunque supere +2.0, no anticipa terremotos superficiales en la costa."
+
+  # ==========================================================================
+  # BLOQUE E — OCEANOGRAFÍA COSTERA / MAREÓGRAFOS (sig_sea_level)
+  # ==========================================================================
+  - signal_id: "rsl_diff_ari_ant_abs_zscore_30d"
+    display_name: "Anomalía Nivel del Mar Diferencial Arica-Antofagasta 30d"
+    block: "Bloque E"
+    domain: "exploratory"
+    table_name: "sig_sea_level"
+    column_name: "rsl_diff_ari_ant_abs_zscore_30d"
+    invert_polarity: false
+    units: "z-score absoluto"
+    role: "exploratory"
+    what_it_measures: "Z-score causal de la anomalía absoluta en 30 días de la diferencia diaria de nivel del mar entre Arica y Antofagasta."
+    why_it_is_here: "Restar dos mareógrafos vecinos cancela la señal oceánica regional (ENSO/ondas costeras) y aísla deformación vertical relativa de la costa."
+    cleaning_applied: "Datos UHSLC diarios, corrección de barómetro invertido con ERA5, remoción causal de estacionalidad/ENSO y diferenciación entre puertos."
+    system_verdict: "Exploratoria: proxy vertical interesante para contexto, pero ruidoso como predictor autónomo."
+    human_guide:
+      what_is_it: "Compara la altura del mar en Arica contra la de Antofagasta en los últimos 30 días, descontando mareas, clima y El Niño, para ver si una ciudad subió o bajó respecto a la otra."
+      why_in_system: "Es exploratoria: se usa como herramienta experimental para detectar si la costa se está hundiendo o levantando, aunque el mar mete mucho ruido."
+      earthquake_link: "Si la tierra firme se hunde o se levanta antes o durante un terremoto, el mareógrafo lo ve como si el mar subiera o bajara. Sin embargo, las corrientes marinas tapan casi siempre los cambios pequeños."
+      normal_values: "Entre 0.0 y 1.5 (fluctuaciones normales del océano)."
+      alert_values: "No dispara alertas por sí sola. Valores sobre 2.0 indican un desnivel inusual entre ambos puertos, pero suele ser efecto del océano y no tectónico."
+
+  # ==========================================================================
+  # BLOQUE F — RUIDO SÍSMICO AMBIENTAL Y TREMOR (sig_ambient_noise — Piloto 2013-2015)
+  # ==========================================================================
+  - signal_id: "nvt_ratio_zscore"
+    display_name: "Ratio Espectral Tremor No Volcánico NVT (Z-score)"
+    block: "Bloque F"
+    domain: "exploratory"
+    table_name: "sig_ambient_noise"
+    column_name: "nvt_ratio_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "exploratory"
+    what_it_measures: "Z-score causal del ratio de energía nocturna (2-8 Hz / 0.1-0.5 Hz) en estaciones banda ancha IPOC (red CX)."
+    why_it_is_here: "Busca episodios de tremor no volcánico (NVT) asociados a deslizamiento lento profundo previo a terremotos."
+    cleaning_applied: "Ventana nocturna local (03:00-09:00 UTC) para evitar ruido cultural, estandarización causal <= t-1. Cobertura piloto 2013-2015."
+    system_verdict: "Exploratoria (piloto 2013-2015): señal prometedora (p ~ 0.08-0.10 en piloto), pendiente de expansión histórica completa."
+    molchan_m60_ass: 0.9804
+    molchan_m60_p: 0.0998
+    molchan_m65_ass: 0.9911
+    molchan_m65_p: 0.0818
+    human_guide:
+      what_is_it: "Escucha el 'zumbido' de fondo del suelo durante la madrugada (cuando no hay camiones ni minería) para detectar vibraciones suaves y continuas que no alcanzan a ser un temblor."
+      why_in_system: "Es una señal exploratoria en fase piloto (probada en 2013–2015) con resultados prometedores, pendiente de ampliarse a todos los años."
+      earthquake_link: "Cuando las placas resbalan lentamente en profundidad, a veces producen un murmullo sísmico continuo llamado tremor, que puede acompañar procesos previos a sismos mayores."
+      normal_values: "Entre -1.0 y +1.0 (zumbido nocturno normal)."
+      alert_values: "En fase piloto (no dispara alerta oficial). Valores sobre +1.5 a +2.0 sugieren un aumento inusual del zumbido tectónico."
+
+  - signal_id: "nvt_coherent_frac"
+    display_name: "Fracción Coherente de Estaciones con NVT"
+    block: "Bloque F"
+    domain: "context"
+    table_name: "sig_ambient_noise"
+    column_name: "nvt_coherent_frac"
+    invert_polarity: false
+    units: "fracción [0, 1]"
+    role: "context"
+    what_it_measures: "Fracción de estaciones IPOC que superan simultáneamente +1.5 sigma en energía nocturna de tremor (2-8 Hz)."
+    why_it_is_here: "Distingue tremor tectónico regional coherente de ruido local en una sola estación."
+    cleaning_applied: "Ventana nocturna local 03:00-09:00 UTC sobre red CX (piloto 2013-2015)."
+    system_verdict: "Contexto piloto para confirmar coherencia espacial de nvt_ratio_zscore."
+    molchan_m60_ass: 0.9268
+    molchan_m60_p: 0.4311
+    molchan_m65_ass: 0.9871
+    molchan_m65_p: 0.0878
+    human_guide:
+      what_is_it: "Mide qué porcentaje de los sismómetros de la región (de 0 a 1) escuchó ese zumbido nocturno al mismo tiempo."
+      why_in_system: "Sirve de filtro de calidad para el piloto de tremor: si solo suena en una estación puede ser viento o una máquina cerca; si suena en muchas a la vez, viene de la tierra."
+      earthquake_link: "Confirma si una vibración de fondo corresponde a un deslizamiento lento que abarca toda la región o solo a ruido local."
+      normal_values: "Entre 0.00 y 0.25 (sin coincidencia entre estaciones)."
+      alert_values: "Contexto piloto. Sobre 0.50 (más de la mitad de las estaciones activas a la vez) confirma una señal regional real."
+
+  - signal_id: "nvt_rms_2_8hz_zscore"
+    display_name: "Energía RMS Nocturna 2-8 Hz (Z-score)"
+    block: "Bloque F"
+    domain: "context"
+    table_name: "sig_ambient_noise"
+    column_name: "nvt_rms_2_8hz_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "context"
+    what_it_measures: "Z-score causal de la amplitud RMS en banda de tremor (2-8 Hz) durante horario nocturno."
+    why_it_is_here: "Mide directamente el nivel absoluto de agitación en banda NVT sin normalizar por microsismos oceánicos."
+    cleaning_applied: "Filtrado pasa-banda 2-8 Hz en ventana nocturna, z-score causal <= t-1 (piloto 2013-2015)."
+    system_verdict: "Contexto piloto; ligeramente menos limpia que nvt_ratio_zscore."
+    molchan_m60_ass: 0.9697
+    molchan_m60_p: 0.1497
+    molchan_m65_ass: 0.9903
+    molchan_m65_p: 0.1038
+    human_guide:
+      what_is_it: "Mide el 'volumen' directo de la vibración nocturna del suelo en la frecuencia donde suele escucharse el tremor, sin compararlo con el ruido del mar."
+      why_in_system: "Acompaña a nvt_ratio_zscore como respaldo en el piloto 2013–2015 para ver el nivel crudo de agitación nocturna."
+      earthquake_link: "Un volumen nocturno inusualmente alto puede indicar actividad de microfracturas o deslizamiento lento, aunque también puede subir con marejadas o viento."
+      normal_values: "Entre -1.0 y +1.0."
+      alert_values: "Contexto piloto. Valores sobre +1.5 a +2.0 muestran agitación nocturna alta (conviene confirmarla con nvt_coherent_frac)."
+
+  - signal_id: "noise_coda_decorr_zscore"
+    display_name: "Decorrelación de Coda de Ruido Ambiental (Z-score)"
+    block: "Bloque F"
+    domain: "context"
+    table_name: "sig_ambient_noise"
+    column_name: "noise_coda_decorr_zscore"
+    invert_polarity: false
+    units: "z-score"
+    role: "context"
+    what_it_measures: "Z-score causal de 1 - CC en la coda (10-40 s) de correlaciones cruzadas/autocorrelaciones de ruido sísmico ambiental (0.1-0.9 Hz)."
+    why_it_is_here: "Detecta cambios estructurales o daño en la corteza superior (apertura de microfracturas / fluidos)."
+    cleaning_applied: "Reference stack estrictamente causal (<= t-1, ventana 180-365d), clipping 3-sigma y blanqueamiento espectral."
+    system_verdict: "Contexto piloto (2013-2015): requiere historial completo para evaluar significancia estadística."
+    molchan_m60_ass: 0.9655
+    molchan_m60_p: 0.2535
+    molchan_m65_ass: 0.9717
+    molchan_m65_p: 0.2615
+    human_guide:
+      what_is_it: "Es como hacerle una ecografía diaria a la tierra usando el ruido natural del océano. Mide cuánto cambió el 'eco' interno de la roca hoy respecto a los meses anteriores."
+      why_in_system: "Señal de contexto piloto (2013–2015). Aún necesita más años procesados para saber qué tan útil es."
+      earthquake_link: "Si se abren grietas microscópicas o se mueven fluidos bajo tierra por acumulación de presión, el eco de la roca cambia de forma."
+      normal_values: "Entre -1.0 y +1.0 (la estructura interna de la roca suena igual que siempre)."
+      alert_values: "Contexto piloto. Valores sobre +1.5 a +2.0 sugieren que el interior de la corteza sufrió algún cambio físico o daño."
+
+  - signal_id: "noise_dvv_drop_zscore"
+    display_name: "Caída de Velocidad Sísmica dv/v (Z-score)"
+    block: "Bloque F"
+    domain: "context"
+    table_name: "sig_ambient_noise"
+    column_name: "noise_dvv_drop_zscore"
+    invert_polarity: false
+    units: "z-score (invertido)"
+    role: "context"
+    what_it_measures: "Z-score causal de la caída relativa de velocidad sísmica cortical (-dv/v) estimada por stretching de coda."
+    why_it_is_here: "El ablandamiento cortical (descenso de dv/v) es un indicador clásico de daño co-sísmico y potencial dilatancia pre-sísmica."
+    cleaning_applied: "Reference stack causal <= t-1, stretching +-1.5%, filtro CC >= 0.40 (piloto 2013-2015)."
+    system_verdict: "Contexto piloto: cobertura aún muy corta (370 días válidos) para evaluación estadística robusta."
+    molchan_m60_ass: 0.9108
+    molchan_m60_p: 0.8862
+    human_guide:
+      what_is_it: "Mide si las ondas sísmicas están viajando un poquito más lento a través de la roca de la región. Mientras más alto el valor, más se 'frenaron' las ondas."
+      why_in_system: "Es una señal piloto (con pocos días procesados aún) que se guarda como contexto científico clásico."
+      earthquake_link: "Cuando la roca se agrieta o se 'ablanda' por daño sísmico o presión extrema, las ondas tardan una fracción más de segundo en cruzarla. Se nota sobre todo después de un gran sismo."
+      normal_values: "Entre -1.0 y +1.0 (las ondas viajan a su velocidad habitual)."
+      alert_values: "Contexto piloto (no dispara alertas). Valores sobre +1.5 a +2.0 indican un ablandamiento temporal de la roca."

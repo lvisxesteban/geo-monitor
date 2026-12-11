@@ -1,0 +1,1 @@
+"""Bloque F: Ruido Sísmico Ambiental (dv/v, decorrelación de coda) y Tremor (NVT)."""

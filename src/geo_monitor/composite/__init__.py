@@ -1,0 +1,1 @@
+"""Motor de Cruce Multiparamétrico e Índice Estricto v2 (Fase 5 — Paso 1)."""

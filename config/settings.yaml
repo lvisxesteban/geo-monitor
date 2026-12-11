@@ -1,0 +1,428 @@
+project:
+  name: "Monitor Probabilístico de Anomalías Geodésicas y Sísmicas"
+  region: "Norte Grande de Chile"
+  timezone: "UTC"
+
+storage:
+  raw_dir: "data/raw"
+  duckdb_path: "data/db/geo_monitor.duckdb"
+  tables:
+    gnss_raw: "gnss_raw"
+    gnss_steps: "gnss_steps"
+    gnss_residuals: "gnss_residuals"
+    earthquakes: "earthquakes"
+    stations_meta: "stations_meta"
+    daily_features: "daily_features"
+    backtest_summary: "backtest_summary"
+    sig_geodesy_strain: "sig_geodesy_strain"
+    sig_seismic_stats: "sig_seismic_stats"
+    sig_external_forcing: "sig_external_forcing"
+    sig_local_catalog: "sig_local_catalog"
+    sig_sea_level: "sig_sea_level"
+    sig_ambient_noise: "sig_ambient_noise"
+    composite_daily_scores: "composite_daily_scores"
+    composite_horizon_cal: "composite_horizon_cal"
+    composite_molchan: "composite_molchan"
+
+geography:
+  # Bounding box: Arica y Parinacota, Tarapacá y Antofagasta
+  bounding_box:
+    min_latitude: -26.0
+    max_latitude: -17.5
+    min_longitude: -71.5
+    max_longitude: -67.0
+  # Estaciones prioritarias (red IPOC y estaciones locales)
+  target_stations:
+    - "PTRE"
+    - "PCCL"
+    - "UTAR"
+    - "MNMI"
+    - "ATJN"
+    - "PSGA"
+    - "CGTC"
+    - "IQQE"
+    - "CRSC"
+    - "CLLA"
+    - "CDLC"
+    - "MCL1"
+    - "CBAA"
+    - "SRGD"
+    - "JRGN"
+
+sources:
+  unr:
+    tenv3_base_url: "https://geodesy.unr.edu/gps_timeseries/IGS20/tenv3/IGS20/"
+    steps_url: "https://geodesy.unr.edu/NGLStationPages/steps.txt"
+    data_holdings_url: "https://geodesy.unr.edu/NGLStationPages/DataHoldings.txt"
+    timeout_seconds: 30
+  usgs:
+    fdsn_event_url: "https://earthquake.usgs.gov/fdsnws/event/1/query"
+    min_magnitude_micro: 3.0
+    min_magnitude_target: 6.0
+    start_date: "2000-01-01"
+    chunk_days: 180
+    timeout_seconds: 60
+
+analysis_defaults:
+  # Prioridad a componentes horizontales (East, North)
+  primary_components: ["east", "north"]
+  secondary_components: ["up"]
+  # Parámetros iniciales de ventanas (ajustables en Fases 2-4)
+  mad_outlier_threshold: 3.5
+  pca_min_stations: 5
+  seismic_rolling_window_days: 30
+  backtest_min_history_years: 15
+
+preprocessing:
+  # Umbrales de incertidumbre diaria UNR (en milímetros)
+  # Prioridad horizontal: East/North son ~3x más precisas que Up
+  max_sigma_e_mm: 10.0
+  max_sigma_n_mm: 10.0
+  max_sigma_u_mm: 25.0
+
+  # Filtro MAD móvil (aplicado por segmentos entre steps para no borrar saltos reales)
+  mad_window_days: 91
+  mad_threshold: 3.5
+  mad_min_scale_h_mm: 1.5
+  mad_min_scale_v_mm: 4.0
+  mad_causal: true  # true = solo pasado [t-W+1, t] (cero data leakage)
+
+  # Modelo de Trayectoria Estándar (Bevis & Brown)
+  annual_period_days: 365.25
+  semiannual_period_days: 182.625
+  min_obs_between_steps: 5
+  min_sigma_weight_mm: 0.5
+  ridge_alpha: 1.0e-4  # Regularización mínima para estabilidad numérica en steps densos
+
+  # Relajación post-sísmica logarítmica: c * ln(1 + dt / tau)
+  postseismic_min_magnitude: 7.0
+  postseismic_max_distance_km: 350.0
+  postseismic_merge_window_days: 15  # Fusiona réplicas muy cercanas (ej. Iquique 1 y 3 abr 2014)
+  postseismic_tau_days: [30.0, 365.0]
+  postseismic_min_post_days: 15
+
+  # Auditoría visual
+  audit_stations: ["IQQE", "ATJN", "JRGN"]
+  reports_dir: "data/reports/phase2"
+
+features:
+  # 1. Coherencia espacial y remoción de Common Mode Error (PCA causal)
+  pca_min_stations: 5               # Mínimo de estaciones activas válidas por día
+  pca_window_days: 730              # Ventana móvil histórica (2 años) para covarianza causal
+  pca_min_history_days: 180         # Mínimo de días de historia antes de estimar PCA
+  pca_min_pair_obs: 30              # Mínimo de observaciones compartidas por par de estaciones
+  pca_refit_step_days: 30           # Re-estima autovectores cada N días (siempre usando <= t)
+  pca_n_components_cme: 1           # Modos comunes a sustraer (1 evita borrar SSEs regionales)
+  coherence_smooth_days: 7          # Suavizado causal corto para vector diario de anomalía
+  westward_threshold_mm: 1.5        # Umbral en East limpio (< -1.5 mm) para retroceso al Oeste
+
+  # 2. Detección robusta de cambios de tendencia (Hamed & Rao + Velocidad + PELT causal)
+  mk_window_days: 30                # Ventana móvil hacia atrás para Mann-Kendall modificado
+  mk_min_valid_days: 20             # Mínimo de días válidos en la ventana MK
+  mk_alpha_acf: 0.05                # Nivel de significancia para lags de autocorrelación (Hamed & Rao)
+  mk_max_lag: 10                    # Máximo lag de autocorrelación considerado
+  station_vel_window_days: 30       # Ventana para velocidad causal (Theil-Sen) por estación
+  station_vel_min_days: 18
+  westward_vel_threshold_mm_yr: -15.0  # Umbral de retroceso al Oeste (mm/año) por estación
+
+  pelt_enabled: true                # Complemento de cambio de régimen causal en [t-W, t]
+  pelt_window_days: 90
+  pelt_min_size: 10
+  pelt_penalty: 12.0                # Penalización sobre serie estandarizada causalmente
+  pelt_jump: 2
+  pelt_recent_days: 15              # Días hacia atrás para marcar cambio de régimen reciente
+
+  # 3. Features de micro-sismicidad (USGS)
+  seismic_windows_days: [7, 15, 30]
+  mc_mode: "fixed"                  # "fixed" o "causal_maxc" (Máxima Curvatura + 0.2 causal)
+  mc_fixed: 3.8                     # Magnitud de completitud fija por defecto (Norte Grande USGS)
+  mc_maxc_window_days: 365
+  mc_maxc_correction: 0.2
+  mc_bin_width: 0.1
+  seismic_baseline_min_days: 365    # Calentamiento histórico (<= t-1) para z-score causal
+  bval_min_events: 50               # Mínimo de eventos >= Mc en ventana para estimar b-value
+
+  # 4. Auditoría Fase 3
+  iquique_event_date: "2014-04-01"
+  iquique_foreshock_date: "2014-03-16"
+  iquique_pre_days: 180
+  iquique_post_days: 30
+  reports_dir: "data/reports/phase3"
+
+backtest:
+
+  # 1. Eventos objetivo y declustering (Gardner-Knopoff)
+  target_min_magnitude: 6.0         # Base Mw >= 6.0 (configurable a 6.5 para sensibilidad)
+  target_max_depth_km: 60.0        # Enfocado en subducción interplaca / intraplaca somera
+  decluster_enabled: true
+  decluster_remove_foreshocks: false # false = solo remueve réplicas posteriores al sismo mayor
+  forecast_horizon_days: 30         # Horizonte H: ¿ocurre evento objetivo en (t, t + H]?
+
+  # 2. Simulación Walk-Forward (strictly causal <= t-1)
+  warmup_days: 365                  # Historia mínima antes de emitir scores
+  bvalue_low_threshold: 0.80        # Umbral condicional opcional de enjambre (si eq_bvalue_30d != null)
+  bvalue_bonus_weight: 0.50         # Refuerzo condicional si hay enjambre de bajo b-value
+
+# Pesos del modelo compuesto físico interpretable (sobre z-scores causales <= t-1)
+physical_weights:
+  geodetic_anomaly_score: 0.35
+  frac_vel_west_e: 0.15
+  mk_z_e_neg: 0.15
+  eq_rate_zscore_15d: 0.20
+  eq_log10_benioff_15d: 0.15
+
+  # Modelo comparativo: Regresión Logística L2 expansiva
+  lr_enabled: true
+  lr_c: 0.2                         # Regularización L2 fuerte para evitar overfitting
+  lr_refit_step_days: 30            # Re-entrenamiento causal cada N días usando solo <= t - 1 - H
+  lr_min_positive_events: 5         # Mínimo de días positivos resueltos en el pasado para activar LR
+
+  # 3. Diagrama de Molchan y Ruido Coloreado (IAAFT)
+  molchan_n_surrogates: 500         # Simulaciones IAAFT preservando espectro de potencia
+  molchan_iaaft_max_iter: 100
+  molchan_tau_grid_size: 201
+  random_seed: 42
+
+  # 4. Calibración y reporte de auditoría
+  alert_percentile_threshold: 90.0  # Umbral de referencia (percentil 90) para tasa de falsas alarmas
+  key_events_zoom_days: 90
+  iquique_event_date: "2014-04-01"
+  reports_dir: "data/reports/phase4"
+
+signals:
+  geodesy_strain:
+    # Emparejamiento costa-interior (perpendicular a la fosa, ~E-W)
+    baseline_min_distance_km: 30.0
+    baseline_max_distance_km: 250.0
+    baseline_min_east_sep_km: 25.0
+    baseline_max_ew_angle_deg: 35.0
+    baseline_windows_days: [15, 30]
+    baseline_min_valid_ratio: 0.60
+    baseline_min_active_pairs: 3
+    baseline_ext_rate_threshold_nstrain_yr: 50.0
+    baseline_zscore_min_history_days: 365
+
+    # Tensor de tasa de deformación 2D (Delaunay)
+    strain_window_days: 30
+    strain_min_valid_days: 18
+    strain_min_triangle_angle_deg: 15.0
+    strain_min_triangle_area_km2: 200.0
+    strain_max_triangle_area_km2: 40000.0
+    strain_max_edge_km: 300.0
+    strain_min_triangles: 3
+    strain_zscore_min_history_days: 365
+
+    # Auditoría y prueba de humo Molchan + IAAFT
+    iquique_event_date: "2014-04-01"
+    iquique_foreshock_date: "2014-03-16"
+    iquique_pre_days: 180
+    iquique_post_days: 30
+    audit_horizon_days: 30
+    audit_max_depth_km: 70.0
+    audit_min_magnitudes: [6.0, 6.5]
+    audit_n_surrogates: 500
+    audit_random_seed: 42
+    reports_dir: "data/reports/signals/geodesy_strain"
+  
+  seismic_stats:
+    mc_completeness: 3.8
+    shallow_max_depth_km: 60.0
+    zscore_min_history_days: 365
+
+    # Paso 1: Nearest-Neighbor (Zaliapin & Ben-Zion, 2013)
+    nn_b_value: 1.0
+    nn_df: 1.6
+    nn_q: 0.5
+    nn_min_distance_km: 0.1
+    nn_log10_eta_threshold: -5.0
+    nn_windows_days: [15, 30]
+    nn_min_events_for_ratio: 3
+
+    # Paso 2: Quietud Sísmica (LTA/STA Z-value)
+    quiesc_sta_windows_days: [30, 60]
+    quiesc_lta_window_days: 730
+    quiesc_min_lta_days: 365
+
+    # Paso 3: Dimensión Fractal Espacial (Grassberger-Procaccia)
+    fractal_window_days: 90
+    fractal_min_events: 30
+    fractal_r_min_km: 10.0
+    fractal_r_max_km: 150.0
+    fractal_n_radii: 15
+
+    # Paso 4: Regímenes Mecánicos (Slab Pull & Outer-Rise)
+    regime_windows_days: [30, 60]
+    slab_min_depth_km: 70.0
+    slab_max_depth_km: 150.0
+    outer_rise_max_lon: -70.6
+
+  external_forcing:
+    raw_cache_dir: "data/raw/external_forcing"
+    reports_dir: "data/reports/external_forcing"
+    zscore_min_history_days: 365
+
+    # Entregable 1: Mareas Terrestres Sólidas (Centroide y Megathrust Norte Grande)
+    centroid_lat: -20.0
+    centroid_lon: -70.5
+    centroid_depth_km: 25.0
+    fault_strike_deg: 355.0
+    fault_dip_deg: 20.0
+    fault_rake_deg: 100.0
+    friction_coeff: 0.4
+    shear_modulus_gpa: 30.0
+    poisson_ratio: 0.25
+    love_h2: 0.609
+    shida_l2: 0.085
+    tide_step_hours: 1
+
+    # Entregable 2: Rotación Terrestre (IERS EOP)
+    iers_url: "https://datacenter.iers.org/data/latestVersion/finals2000A.all"
+    iers_fallback_url: "https://maia.usno.navy.mil/ser7/finals2000A.all"
+    eop_diff_windows_days: [15, 30]
+
+    # Entregable 3: Carga Atmosférica (Open-Meteo ERA5 Archive)
+    open_meteo_url: "https://archive-api.open-meteo.com/v1/archive"
+    atmo_diff_windows_days: [3, 7, 15]
+  
+  local_catalog:
+    # Paso 1: Ingesta ISC FDSN + complemento USGS + filtro de tronaduras
+    isc_fdsn_url: "http://www.isc.ac.uk/fdsnws/event/1/query"
+    start_date: "2000-01-01"
+    min_magnitude_download: 2.0
+    chunk_days: 180
+    timeout_seconds: 60.0
+    cache_dir: "data/raw/local_catalog"
+
+    # Deduplicación ISC vs USGS en la zona de transición
+    dedup_max_dt_seconds: 10.0
+    dedup_max_dist_km: 50.0
+
+    # Filtro de tronaduras mineras diurnas (Norte Grande)
+    filter_quarry_blasts: true
+    blast_max_depth_km: 5.0
+    blast_max_magnitude: 3.0
+    blast_utc_hour_start: 11
+    blast_utc_hour_end: 22
+
+    # Paso 2: Completitud Mc y b-value continuo (Aki-Utsu + Shi & Bolt)
+    mc_override: null          # null = estimación automática MAXC + corrección (+0.2)
+    mc_maxc_correction: 0.2
+    delta_m: 0.1
+    bval_event_windows: [100, 200]
+    bval_time_windows_days: [30, 60]
+    bval_min_events_time_window: 40
+    zscore_min_history_days: 365
+
+    # Paso 3: Tasa y energía micro-sísmica local
+    rate_windows_days: [15, 30]
+    shallow_max_depth_km: 60.0
+    slab_min_depth_km: 70.0
+    slab_max_depth_km: 150.0
+
+  sea_level:
+    raw_subdir: "sea_level"
+    reports_subdir: "sea_level"
+    uhslc_meta_url: "https://uhslc.soest.hawaii.edu/data/meta.geojson"
+    uhslc_fast_daily_base_url: "https://uhslc.soest.hawaii.edu/data/csv/fast/daily"
+    enso_nino12_url: "https://psl.noaa.gov/data/correlation/nina1.anom.data"
+    timeout_seconds: 30.0
+    start_date_floor: "2000-01-01"
+    min_obs_days: 365
+    # Constantes físicas y limpieza causal
+    ib_coeff_mm_per_hpa: -9.948
+    ib_ref_pressure_hpa: 1013.25
+    detrend_min_history_days: 365
+    # Ventanas causales para features de deformación vertical
+    windows_days: [15, 30, 60]
+    min_window_coverage: 0.7
+    zscore_min_history_days: 365
+
+  ambient_noise:
+    fdsn_base_url: "https://geofon.gfz-potsdam.de"
+    network: "CX"
+    channel: "BHZ"
+    target_sample_rate_hz: 20.0
+    # Si se deja vacío ([]), station_discovery selecciona automáticamente las 6 mejores estaciones
+    target_stations: ["PB16", "MNMCX", "PSGCX", "PB08", "PATCX", "PB03"]
+    max_stations: 6
+    min_years_coverage: 8.0
+    require_iq2014_coverage: true
+    iq2014_epicenter_lat: -19.610
+    iq2014_epicenter_lon: -70.769
+
+    # Descarga y pre-procesamiento diario en memoria
+    min_daily_completeness: 0.70
+    request_timeout_s: 90.0
+    max_retries: 3
+    retry_backoff_s: 2.0
+    pilot_start_date: "2013-01-01"
+    pilot_end_date: "2015-12-31"
+
+    # Interferometría de ruido ambiental (dv/v y decorrelación de coda)
+    dvv_freqmin_hz: 0.10
+    dvv_freqmax_hz: 0.90
+    dvv_clip_sigma: 3.0
+    dvv_max_lag_s: 60.0
+    dvv_coda_min_s: 10.0
+    dvv_coda_max_s: 40.0
+    dvv_stretch_max_pct: 1.5
+    dvv_stretch_steps: 121
+    dvv_moving_stack_days: 15
+    dvv_ref_window_days: 365
+    dvv_ref_min_days: 180
+    dvv_min_cc_valid: 0.40
+    dvv_use_autocorr: true
+    dvv_use_crosscorr: true
+
+    # Tremor no volcánico (NVT) en ventana nocturna local (Chile = UTC-3/-4 -> 03:00-09:00 UTC)
+    nvt_night_start_utc_hour: 3
+    nvt_night_end_utc_hour: 9
+    nvt_freqmin_hz: 2.0
+    nvt_freqmax_hz: 8.0
+    nvt_ref_freqmin_hz: 0.1
+    nvt_ref_freqmax_hz: 0.5
+    nvt_coherent_z_thresh: 1.5
+
+    # Estandarización causal (estrictamente <= t-1)
+    seasonal_min_days: 365
+    zscore_min_days: 180
+
+composite:
+  # Causalidad y control de colas extremas (post-sísmicas Bloque A)
+  warmup_days: 365
+  winsor_lower: -4.0
+  winsor_upper: 6.0
+  min_strict_domains: 2
+  min_strict_signals: 3
+  min_exploratory_signals: 2
+  coherence_sigma_threshold: 1.0
+
+  # Pesos por dominio del Índice Estricto v2 (suman 1.0)
+  strict_domain_weights:
+    geodesy: 0.40
+    local_seis: 0.35
+    nonlinear: 0.25
+
+  # Combinación del Índice Mixto (peso exploratorio modulado por coherencia inter-dominio)
+  mixed_strict_weight: 0.75
+  mixed_exploratory_weight: 0.25
+
+  # Calibración multi-horizonte ("Hoy a X días") y evaluación Molchan + IAAFT
+  target_max_depth_km: 60.0
+  target_min_magnitudes: [6.0, 6.5]
+  calibration_horizons_days: [7, 15, 30, 45, 60]
+  default_horizon_days: 30
+  alert_pct_thresholds: [80.0, 85.0, 90.0, 95.0]
+  default_alert_pct: 90.0
+  min_resolved_days_for_gain: 365
+
+  # Molchan + IAAFT y Auditoría
+  molchan_n_surrogates: 500
+  molchan_iaaft_max_iter: 100
+  molchan_tau_grid_size: 201
+  random_seed: 42
+  iquique_event_date: "2014-04-01"
+  iquique_foreshock_date: "2014-03-16"
+  iquique_pre_days: 180
+  iquique_post_days: 30
+  reports_dir: "data/reports/composite"

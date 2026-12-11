@@ -1,0 +1,1 @@
+"""Bloque C: Forzamientos Externos y Modulación Mecánica (Mareas, EOP y Presión)."""

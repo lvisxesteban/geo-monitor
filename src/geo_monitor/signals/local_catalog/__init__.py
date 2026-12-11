@@ -1,0 +1,1 @@
+"""Bloque D: Catálogo Sísmico Local (ISC/CSN/IPOC + USGS) y b-value continuo."""

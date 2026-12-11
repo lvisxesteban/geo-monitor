@@ -1,0 +1,34 @@
+# Entornos virtuales y artefactos de Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Datos locales, bases de datos, cachés y reportes (NUNCA subir a Git)
+data/
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+*.parquet
+*.tenv3
+*.npz
+*.mseed
+*.log
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Secretos, IDE y Sistema Operativo
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

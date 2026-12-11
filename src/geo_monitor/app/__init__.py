@@ -1,0 +1,1 @@
+"""Backend y utilidades analíticas del dashboard (Fase 5)."""
